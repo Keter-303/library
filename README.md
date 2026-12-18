@@ -1,380 +1,89 @@
-# Bookish
+# Bookish: a bookstore API
 
-Bookish is an online bookstore application that allows users to browse, search, and purchase books. It also provides features for managing authors, publishers, and user accounts.
+[![tests](https://github.com/Keter-303/library/actions/workflows/tests.yml/badge.svg)](https://github.com/Keter-303/library/actions/workflows/tests.yml)
 
-## API Endpoints
+A REST API for a bookstore catalogue: books, authors and publishers with search, filters and
+sorting, and accounts with JWT. Django 5.2, Django REST Framework, Simple JWT.
 
-All endpoints expect and return data in JSON format.
+A learning project. I wrote the models, the first API and the authentication; later I fixed
+its errors, added the permissions and the tests with the help of an AI assistant.
 
-### Books
+## Run
 
-- **List Books**
-  - **Description:** Get a list of all books.
-  - **Method:** `GET`
-  - **Endpoint:** `/books`
-  - **Query Parameters:**
-    - `search` (string): Search by title or author.
-    - `publisher` (string): Filter by publisher.
-    - `genre` (string): Filter by genre.
-    - `sort` (string): Sort by `price_asc`, `price_desc`, `popularity`, `genre`.
-  - **Response Status:** `200 OK`
-  - **Response Body:**
-    ```json
-    [
-      {
-        "id": 1,
-        "title": "The Lord of the Rings",
-        "author_id": 1,
-        "publisher_id": 1,
-        "genre": "Fantasy",
-        "price": 25.99,
-        "popularity": 100
-      }
-    ]
-    ```
+Python 3.10 or newer.
 
-- **Get Book**
-  - **Description:** Get details for a specific book.
-  - **Method:** `GET`
-  - **Endpoint:** `/books/{id}`
-  - **Response Status:** `200 OK`
-  - **Response Body:**
-    ```json
-    {
-      "id": 1,
-      "title": "The Lord of the Rings",
-      "author": { "id": 1, "name": "J.R.R. Tolkien" },
-      "publisher": { "id": 1, "name": "Allen & Unwin" },
-      "genre": "Fantasy",
-      "price": 25.99,
-      "description": "A high-fantasy novel."
-    }
-    ```
+```bash
+git clone https://github.com/Keter-303/library.git
+cd library
+python3 -m venv venv && source venv/bin/activate
+pip install -r requirements.txt
 
-- **Create Book**
-  - **Description:** Add a new book.
-  - **Method:** `POST`
-  - **Endpoint:** `/books`
-  - **Request Body:**
-    ```json
-    {
-      "title": "The Hobbit",
-      "author_id": 1,
-      "publisher_id": 1,
-      "genre": "Fantasy",
-      "price": 15.99,
-      "description": "A fantasy novel."
-    }
-    ```
-  - **Response Status:** `201 Created`
+cd library
+python manage.py migrate
+python ../populate_db.py          # sample books
+python manage.py createsuperuser  # staff can change the catalogue
+python manage.py runserver
+```
 
-- **Update Book**
-  - **Description:** Update an existing book.
-  - **Method:** `PUT`
-  - **Endpoint:** `/books/{id}`
-  - **Request Body:**
-    ```json
-    {
-      "price": 17.99
-    }
-    ```
-  - **Response Status:** `200 OK`
+Tests: `python manage.py test`.
 
-- **Delete Book**
-  - **Description:** Delete a book.
-  - **Method:** `DELETE`
-  - **Endpoint:** `/books/{id}`
-  - **Response Status:** `204 No Content`
+## API
 
-### Authors
+### Catalogue
 
-- **List Authors**
-  - **Description:** Get a list of all authors.
-  - **Method:** `GET`
-  - **Endpoint:** `/authors`
-  - **Response Status:** `200 OK`
+Everyone can read, only staff can create, change and delete.
 
-- **Get Author**
-  - **Description:** Get details for a specific author and their books.
-  - **Method:** `GET`
-  - **Endpoint:** `/authors/{id}`
-  - **Response Status:** `200 OK`
+| Endpoint | Methods |
+|---|---|
+| `/api/books/`, `/api/books/{id}/` | GET, POST, PUT, PATCH, DELETE |
+| `/api/authors/`, `/api/authors/{id}/` | GET, POST, PUT, PATCH, DELETE |
+| `/api/publishers/`, `/api/publishers/{id}/` | GET, POST, PUT, PATCH, DELETE |
+| `/api/reviews/` | GET |
 
-- **Create Author**
-  - **Description:** Add a new author.
-  - **Method:** `POST`
-  - **Endpoint:** `/authors`
-  - **Request Body:**
-    ```json
-    {
-      "name": "J.K. Rowling"
-    }
-    ```
-  - **Response Status:** `201 Created`
+Parameters of `/api/books/`:
 
-- **Update Author**
-  - **Description:** Update an existing author.
-  - **Method:** `PUT`
-  - **Endpoint:** `/authors/{id}`
-  - **Request Body:**
-    ```json
-    {
-      "name": "Joanne Rowling"
-    }
-    ```
-  - **Response Status:** `200 OK`
+| Parameter | Meaning |
+|---|---|
+| `search` | part of the title or of the author's name |
+| `genre`, `publisher` | filters |
+| `sort` | `price_asc`, `price_desc`, `popularity`, `genre`; by title otherwise |
+| `page` | 20 books per page |
 
-- **Delete Author**
-  - **Description:** Delete an author.
-  - **Method:** `DELETE`
-  - **Endpoint:** `/authors/{id}`
-  - **Response Status:** `204 No Content`
+```bash
+curl "http://127.0.0.1:8000/api/books/?search=knuth&sort=price_asc"
+```
 
-### Publishers
+### Accounts
 
-- **List Publishers**
-  - **Description:** Get a list of all publishers.
-  - **Method:** `GET`
-  - **Endpoint:** `/publishers`
-  - **Response Status:** `200 OK`
+| Endpoint | What it does |
+|---|---|
+| `POST /auth/register/` | creates a user |
+| `POST /auth/token/` | username and password in, access and refresh tokens out |
+| `POST /auth/token/refresh/` | a new access token |
+| `POST /auth/logout/` | blacklists the refresh token |
+| `GET`, `PUT`, `PATCH /auth/profile/` | the signed-in user's own data |
 
-- **Get Publisher**
-  - **Description:** Get details for a specific publisher and their books.
-  - **Method:** `GET`
-  - **Endpoint:** `/publishers/{id}`
-  - **Response Status:** `200 OK`
+```bash
+curl -X POST http://127.0.0.1:8000/auth/token/ \
+     -H "Content-Type: application/json" \
+     -d '{"username": "reader", "password": "..."}'
+curl http://127.0.0.1:8000/auth/profile/ -H "Authorization: Bearer <access token>"
+```
 
-- **Create Publisher**
-  - **Description:** Add a new publisher.
-  - **Method:** `POST`
-  - **Endpoint:** `/publishers`
-  - **Request Body:**
-    ```json
-    {
-      "name": "Bloomsbury Publishing"
-    }
-    ```
-  - **Response Status:** `201 Created`
+## Structure
 
-- **Update Publisher**
-  - **Description:** Update an existing publisher.
-  - **Method:** `PUT`
-  - **Endpoint:** `/publishers/{id}`
-  - **Request Body:**
-    ```json
-    {
-      "name": "Bloomsbury"
-    }
-    ```
-  - **Response Status:** `200 OK`
+| App | Contents |
+|---|---|
+| [`api`](library/api) | catalogue: models, serializers, views, permissions |
+| [`accounts`](library/accounts) | registration, sign-in, sign-out, profile |
+| [`users`](library/users) | user model with a unique email |
+| [`orders`](library/orders) | models of the cart and orders; no endpoints yet |
 
-- **Delete Publisher**
-  - **Description:** Delete a publisher.
-  - **Method:** `DELETE`
-  - **Endpoint:** `/publishers/{id}`
-  - **Response Status:** `204 No Content`
+## Not done yet
 
-### Auth
+- Endpoints for the cart and orders.
+- Writing reviews: a review has no author yet.
+- A limit on sign-in attempts.
 
-- **Register**
-  - **Description:** Register a new user.
-  - **Method:** `POST`
-  - **Endpoint:** `/auth/register`
-  - **Request Body:**
-    ```json
-    {
-      "username": "testuser",
-      "email": "test@example.com",
-      "password": "password123"
-    }
-    ```
-  - **Response Status:** `201 Created`
-
-- **Login**
-  - **Description:** Log in a user.
-  - **Method:** `POST`
-  - **Endpoint:** `/auth/login`
-  - **Request Body:**
-    ```json
-    {
-      "email": "test@example.com",
-      "password": "password123"
-    }
-    ```
-  - **Response Status:** `200 OK`
-  - **Response Body:**
-    ```json
-    {
-      "token": "your_jwt_token"
-    }
-    ```
-
-### Profile
-
-- **Get Profile**
-  - **Description:** Get the current user's profile.
-  - **Method:** `GET`
-  - **Endpoint:** `/profile`
-  - **Response Status:** `200 OK`
-
-- **Update Profile**
-  - **Description:** Update the current user's profile.
-  - **Method:** `PUT`
-  - **Endpoint:** `/profile`
-  - **Request Body:**
-    ```json
-    {
-      "username": "new_username"
-    }
-    ```
-  - **Response Status:** `200 OK`
-
-### Orders
-
-- **List Orders**
-  - **Description:** Get the current user's order history.
-  - **Method:** `GET`
-  - **Endpoint:** `/orders`
-  - **Response Status:** `200 OK`
-
-- **Create Order**
-  - **Description:** Create a new order from the user's cart.
-  - **Method:** `POST`
-  - **Endpoint:** `/orders`
-  - **Response Status:** `201 Created`
-
-### Cart
-
-- **Get Cart**
-  - **Description:** Get the current user's shopping cart.
-  - **Method:** `GET`
-  - **Endpoint:** `/cart`
-  - **Response Status:** `200 OK`
-
-- **Add to Cart**
-  - **Description:** Add a book to the user's shopping cart.
-  - **Method:** `POST`
-  - **Endpoint:** `/cart`
-  - **Request Body:**
-    ```json
-    {
-      "book_id": 1,
-      "quantity": 1
-    }
-    ```
-  - **Response Status:** `200 OK`
-
-## Database Schema
-
-Here is a textual representation of the database schema. A diagram should be created and added here.
-
-- **users**
-  - `id` (PK)
-  - `username`
-  - `email`
-  - `password_hash`
-  - `created_at`
-  - `updated_at`
-
-- **books**
-  - `id` (PK)
-  - `title`
-  - `description`
-  - `author_id` (FK to authors.id)
-  - `publisher_id` (FK to publishers.id)
-  - `genre`
-  - `price`
-  - `popularity`
-  - `created_at`
-  - `updated_at`
-
-- **authors**
-  - `id` (PK)
-  - `name`
-  - `created_at`
-  - `updated_at`
-
-- **publishers**
-  - `id` (PK)
-  - `name`
-  - `created_at`
-  - `updated_at`
-
-- **orders**
-  - `id` (PK)
-  - `user_id` (FK to users.id)
-  - `total_price`
-  - `created_at`
-
-- **order_items**
-  - `id` (PK)
-  - `order_id` (FK to orders.id)
-  - `book_id` (FK to books.id)
-  - `quantity`
-  - `price`
-
-- **cart_items**
-  - `id` (PK)
-  - `user_id` (FK to users.id)
-  - `book_id` (FK to books.id)
-  - `quantity`
-
-## Installation
-
-### Prerequisites
-
-- Python 3.x
-- Node.js and npm
-
-### Backend Setup
-
-1.  **Navigate to the project root.**
-2.  **Create a virtual environment:**
-    ```bash
-    python -m venv venv
-    ```
-3.  **Activate the virtual environment:**
-    - On Windows:
-      ```bash
-      venv\Scripts\activate
-      ```
-    - On macOS/Linux:
-      ```bash
-      source venv/bin/activate
-      ```
-4.  **Install dependencies:**
-    ```bash
-    pip install -r requirements.txt
-    ```
-5.  **Navigate into the `library` directory and apply migrations:**
-    ```bash
-    cd library
-    python manage.py migrate
-    ```
-6.  **(Optional) Populate the database with sample data (from the project root):**
-    ```bash
-    cd ..
-    python populate_db.py
-    ```
-7.  **Run the backend server (from the `library` directory):**
-    ```bash
-    python manage.py runserver
-    ```
-    Or use the `run_server.bat` script from the root directory.
-
-### Frontend Setup
-
-1.  **Navigate to the frontend directory:**
-    ```bash
-    cd frontend
-    ```
-2.  **Install dependencies:**
-    ```bash
-    npm install
-    ```
-3.  **Run the frontend server:**
-    ```bash
-    npm start
-    ```
-    Or use the `run_frontend.bat` script from the root directory.
-
+Configuration for production comes from `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=0` and
+`DJANGO_ALLOWED_HOSTS`.

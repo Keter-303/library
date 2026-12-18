@@ -1,14 +1,12 @@
 from django.urls import path
-from .views import UserRegistrationView, LogOutView, PublicView, ProtectedView
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
-
+from .views import LogOutView, ProfileView, UserRegistrationView
 
 urlpatterns = [
-    path('register/', UserRegistrationView.as_view(), name='user-registration'),
-    path('token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
-    path('logout/', LogOutView.as_view(), name='auth_logout'),
-    path('public/', PublicView.as_view(), name='public_view'),
-    path('protected/', ProtectedView.as_view(), name='protected_view'),
+    path("register/", UserRegistrationView.as_view(), name="register"),
+    path("token/", TokenObtainPairView.as_view(), name="token"),
+    path("token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
+    path("logout/", LogOutView.as_view(), name="logout"),
+    path("profile/", ProfileView.as_view(), name="profile"),
 ]

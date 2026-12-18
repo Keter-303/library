@@ -1,41 +1,38 @@
-from django.shortcuts import render
-from rest_framework.views import APIView
-from .serializers import UserRegistrationSerializer
-from users.models import User
-from rest_framework.response import Response
-from rest_framework import status
-from rest_framework_simplejwt.tokens import RefreshToken
+from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
+from rest_framework_simplejwt.exceptions import TokenError
+from rest_framework_simplejwt.tokens import RefreshToken
 
-class UserRegistrationView(APIView):
-    def post(self, request):
-        serializer = UserRegistrationSerializer(data=request.data)
-        if serializer.is_valid():
-            valid_data = serializer.validated_data
-            user = User.objects.create_user(
-                username=valid_data["username"],
-                email=valid_data["email"],
-                password=valid_data["password"],
-                first_name=valid_data["first_name"],
-                last_name=valid_data["last_name"],
-            )
-            return Response({"message": "користувач створений."}, status=status.HTTP_201_CREATED)
-        else:
-            return Response(serializer.error_messages, status=status.HTTP_400_BAD_REQUEST)
-        
+from users.serializers import UserSerializer
+
+from .serializers import UserRegistrationSerializer
+
+
+class UserRegistrationView(generics.CreateAPIView):
+    serializer_class = UserRegistrationSerializer
+
+
 class LogOutView(APIView):
-    def post(self, request):   
-        refresh_token = request.data["refresh"]
-        token = RefreshToken(refresh_token)
-        token.blacklist()
-        return Response({"message": "успішний вихід."}, status=status.HTTP_205_RESET_CONTENT)
-        
-class PublicView(APIView):
-    def get(self, request):
-        return Response({"message": "публічна інформація"}, status=status.HTTP_200_OK)       
+    """Blacklists the refresh token, so it cannot give new access tokens."""
+
+    def post(self, request):
+        try:
+            # str: RefreshToken(None) would make a new token instead of refusing
+            RefreshToken(str(request.data.get("refresh", ""))).blacklist()
+        except TokenError:
+            return Response(
+                {"refresh": "Invalid or expired token."}, status=status.HTTP_400_BAD_REQUEST
+            )
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-class ProtectedView(APIView):
+class ProfileView(generics.RetrieveUpdateAPIView):
+    """The signed-in user's own data; nobody else's can be reached through it."""
+
+    serializer_class = UserSerializer
     permission_classes = [IsAuthenticated]
-    def get(self, request):
-        return Response({"message": "захищена інформація"}, status=status.HTTP_200_OK)
+
+    def get_object(self):
+        return self.request.user

@@ -1,46 +1,71 @@
-from rest_framework.test import APITestCase, APIClient
-from rest_framework import status
 from django.urls import reverse
+from rest_framework import status
+from rest_framework.test import APITestCase
+
 from users.models import User
-from rest_framework_simplejwt.tokens import RefreshToken
 
-class AccountViewsTest(APITestCase):
+PASSWORD = "correct-horse-battery"
+
+
+class AccountsTest(APITestCase):
     def setUp(self):
-        self.client = APIClient()
-        self.public_url = reverse('public_view')
-        self.protected_url = reverse('protected_view')
-        self.register_url = reverse('user-registration')
-        self.token_obtain_pair_url = reverse('token_obtain_pair')
+        self.user = User.objects.create_user("reader", "reader@example.com", PASSWORD)
 
-        
-        self.username = 'testuser'
-        self.email = 'test@example.com'
-        self.password = 'testpassword123'
-        self.user = User.objects.create_user(
-            username=self.username,
-            email=self.email,
-            password=self.password,
-            first_name='Test',
-            last_name='User'
+    def sign_in(self):
+        response = self.client.post(
+            reverse("token"), {"username": "reader", "password": PASSWORD}
         )
-
-    def get_auth_token(self):
-        response = self.client.post(self.token_obtain_pair_url, {'username': self.username, 'password': self.password}, format='json')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        return response.data['access']
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {response.data['access']}")
+        return response.data["refresh"]
 
-    def test_public_view_access(self):
-        response = self.client.get(self.public_url)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data, {'message': 'публічна інформація'})
+    def register(self, **changes):
+        data = {
+            "username": "new",
+            "email": "new@example.com",
+            "password": PASSWORD,
+            "password2": PASSWORD,
+            **changes,
+        }
+        return self.client.post(reverse("register"), data)
 
-    def test_protected_view_access_unauthenticated(self):
-        response = self.client.get(self.protected_url)
+    def test_register(self):
+        response = self.register()
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertNotIn("password", response.data)
+        self.assertTrue(User.objects.get(username="new").check_password(PASSWORD))
+
+    def test_register_refuses_bad_data(self):
+        for changes, field in (
+            ({"password2": "different"}, "password"),
+            ({"password": "123", "password2": "123"}, "password"),
+            ({"email": "reader@example.com"}, "email"),
+            ({"username": "reader"}, "username"),
+        ):
+            with self.subTest(field=field, **changes):
+                response = self.register(**changes)
+                self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+                self.assertIn(field, response.data)
+
+    def test_nobody_registers_as_staff(self):
+        self.register(is_staff=True, is_superuser=True)
+        self.assertFalse(User.objects.get(username="new").is_staff)
+
+    def test_profile_needs_a_token(self):
+        self.assertEqual(
+            self.client.get(reverse("profile")).status_code, status.HTTP_401_UNAUTHORIZED
+        )
+        self.sign_in()
+        self.assertEqual(self.client.get(reverse("profile")).data["username"], "reader")
+
+    def test_logout_blacklists_the_refresh_token(self):
+        refresh = self.sign_in()
+        response = self.client.post(reverse("logout"), {"refresh": refresh})
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        response = self.client.post(reverse("token-refresh"), {"refresh": refresh})
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
 
-    def test_protected_view_access_authenticated(self):
-        access_token = self.get_auth_token()
-        self.client.credentials(HTTP_AUTHORIZATION='Bearer ' + access_token)
-        response = self.client.get(self.protected_url)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data, {'message': 'захищена інформація'})
+    def test_logout_refuses_a_bad_token(self):
+        for data in ({}, {"refresh": "not-a-token"}):
+            response = self.client.post(reverse("logout"), data)
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
